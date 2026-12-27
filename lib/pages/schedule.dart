@@ -1,12 +1,8 @@
-import 'package:flutter/material.dart';
-// ignore: depend_on_referenced_packages
-import 'package:http/http.dart' as http;
-import 'package:calendar_slider/calendar_slider.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
-import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
-
+import 'package:adhyayan/pages/host_meeting_page.dart';
+import 'package:flutter/material.dart';
+import 'package:calendar_slider/calendar_slider.dart';
+import 'package:intl/intl.dart';
 import 'package:zego_uikit_prebuilt_live_streaming/zego_uikit_prebuilt_live_streaming.dart';
 
 class LivePage extends StatelessWidget {
@@ -19,9 +15,9 @@ class LivePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       child: ZegoUIKitPrebuiltLiveStreaming(
-        appID: 1331073039,
+        appID: 1976727116, // Fill in your appID from ZEGOCLOUD
         appSign:
-            "185726600161acf517ded45b39ac51a38888ecbc018cc9bfd9e5059467313ff0",
+            "ec8c1d4fb0465a38134da822c9a4cf5af131dabb5556835e00ec8078c873139d", // Fill in your appSign from ZEGOCLOUD
         userID: 'user_id',
         userName: 'user_name',
         liveID: liveID,
@@ -37,13 +33,12 @@ class SchedulePage extends StatefulWidget {
   const SchedulePage({super.key});
 
   @override
-  // ignore: library_private_types_in_public_api
   _SchedulePageState createState() => _SchedulePageState();
 }
 
 class _SchedulePageState extends State<SchedulePage> {
   late DateTime _selectedDate;
-  final Map<DateTime, List<UserInfo>> _sessions = {};
+  final Map<DateTime, List<Session>> _sessions = {};
 
   @override
   void initState() {
@@ -52,24 +47,50 @@ class _SchedulePageState extends State<SchedulePage> {
     _initializeSessions();
   }
 
-  void _initializeSessions() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    final classId = prefs.getString('class') ?? '';
-    final schoolName = prefs.getString('schoolName') ?? '';
+  void _initializeSessions() {
+    const jsonString = '''
+    {
+      "ClassDay": "Friday",
+      "Class_ID": "KV_8",
+      "Timetable": [
+          {
+              "ClassTime": "10:00 AM - 11:00 AM",
+              "Subject": "Science"
+          },
+          {
+              "ClassTime": "11:00 AM - 12:00 PM",
+              "Subject": "Maths"
+          },
+          {
+              "ClassTime": "12:00 PM - 1:00 PM",
+              "Subject": "History"
+          },
+          {
+              "ClassTime": "1:00 PM - 2:00 PM",
+              "Subject": "Hindi"
+          },
+          {
+              "ClassTime": "9:00 AM - 10:00 AM",
+              "Subject": "English"
+          }
+      ]
+    }
+    ''';
 
-    final apiUrl = Uri.parse(
-        'https://mtqlvltkr5.execute-api.us-east-1.amazonaws.com/himesh?Class_ID=$classId&School_Name=$schoolName');
+    final parsedJson = jsonDecode(jsonString);
+    final timetable = parsedJson['Timetable'] as List<dynamic>;
 
-    final response = await http.get(apiUrl);
+    for (var entry in timetable) {
+      final sessionForDay = Session(
+        classTime: entry['ClassTime'],
+        subject: entry['Subject'],
+      );
 
-    final userInfoList = userInfoFromJson(response.body);
-
-    for (var info in userInfoList) {
-      final date = DateTime(info.date.year, info.date.month, info.date.day);
+      final date = _selectedDate; // Adjust this logic for actual dates
       if (_sessions.containsKey(date)) {
-        _sessions[date]!.add(info);
+        _sessions[date]!.add(sessionForDay);
       } else {
-        _sessions[date] = [info];
+        _sessions[date] = [sessionForDay];
       }
     }
   }
@@ -80,10 +101,9 @@ class _SchedulePageState extends State<SchedulePage> {
       appBar: AppBar(
         backgroundColor: Colors.green,
         elevation: 0,
-        title: Text(
-          AppLocalizations.of(context)!.schedule,
-          style:
-              const TextStyle(fontWeight: FontWeight.w800, color: Colors.white),
+        title: const Text(
+          'Schedule',
+          style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white),
         ),
         centerTitle: true,
       ),
@@ -108,7 +128,7 @@ class _SchedulePageState extends State<SchedulePage> {
               CalendarSlider(
                 initialDate: _selectedDate,
                 firstDate: DateTime.now().subtract(const Duration(days: 7)),
-                lastDate: DateTime.now().add(const Duration(days: 30)),
+                lastDate: DateTime.now().add(const Duration(days: 7)),
                 selectedDateColor: Colors.white,
                 selectedTileBackgroundColor: Colors.green,
                 monthYearButtonBackgroundColor: Colors.black26,
@@ -130,13 +150,11 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 
   Widget _buildSessionList() {
-    final sessionsForDay = _sessions[DateTime(
-            _selectedDate.year, _selectedDate.month, _selectedDate.day)] ??
-        [];
+    final sessionsForDay = _sessions[_selectedDate] ?? [];
     if (sessionsForDay.isEmpty) {
       return Center(
         child: Text(
-          '${AppLocalizations.of(context)!.no_session} ${DateFormat('MMMM d, yyyy').format(_selectedDate)}',
+          'No sessions for ${DateFormat('MMMM d, yyyy').format(_selectedDate)}',
           style: TextStyle(fontSize: 18, color: Colors.green[800]),
         ),
       );
@@ -152,8 +170,7 @@ class _SchedulePageState extends State<SchedulePage> {
             title: Text(session.subject,
                 style: TextStyle(
                     color: Colors.green[700], fontWeight: FontWeight.bold)),
-            subtitle: Text(
-                '${session.subjectContent}\n${session.time}\n${AppLocalizations.of(context)!.duration}: ${session.duration}'),
+            subtitle: Text(session.classTime),
             onTap: () {
               _showSessionDetails(session);
             },
@@ -163,57 +180,42 @@ class _SchedulePageState extends State<SchedulePage> {
     );
   }
 
-  void _showSessionDetails(UserInfo session) {
-    // Capture the current context
-    BuildContext currentContext = context;
-
+  void _showSessionDetails(Session session) {
     showDialog(
-      context: currentContext,
+      context: context,
       builder: (BuildContext context) {
         return AlertDialog(
           title:
               Text(session.subject, style: TextStyle(color: Colors.green[800])),
-          content: Text(
-            '${session.subjectContent}\n${session.time}\n${AppLocalizations.of(context)!.duration}: ${session.duration}',
-          ),
+          content: Text(session.classTime),
           actions: <Widget>[
             TextButton(
-              child: Text(AppLocalizations.of(context)!.join_meeting,
+              child: Text('Join Meeting',
                   style: TextStyle(color: Colors.green[800])),
-              onPressed: () async {
-                final prefs = await SharedPreferences.getInstance();
-                final username = prefs.getString('username');
+              onPressed: () {
+                Navigator.of(context).pop();
 
-                // Check if the widget is still mounted
-                if (mounted) {
-                  Navigator.of(currentContext)
-                      .pop(); // Use the captured context
-                  Navigator.push(
-                    currentContext,
-                    MaterialPageRoute(
+                // Navigate to LivePage for joining the meeting
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
                       builder: (context) =>
-                          LivePage(liveID: username!, isHost: false),
-                    ),
-                  );
-                }
+                          LivePage(liveID: session.subject, isHost: false)),
+                );
               },
             ),
             TextButton(
-              child: Text(AppLocalizations.of(context)!.host_meeting,
+              child: Text('Host Meeting',
                   style: TextStyle(color: Colors.green[800])),
               onPressed: () {
-                // Check if the widget is still mounted
-                if (mounted) {
-                  Navigator.of(currentContext)
-                      .pop(); // Use the captured context
-                  Navigator.push(
-                    currentContext,
-                    MaterialPageRoute(
+                Navigator.of(context).pop();
+                // Navigate to HostMeetingPage
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
                       builder: (context) =>
-                          const LivePage(liveID: 'your_live_id', isHost: true),
-                    ),
-                  );
-                }
+                          HostMeetingPage(liveID: session.subject)),
+                );
               },
             ),
           ],
@@ -223,44 +225,12 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 }
 
-List<UserInfo> userInfoFromJson(String str) {
-  final jsonData = json.decode(str);
-  return List<UserInfo>.from(jsonData.map((item) => UserInfo.fromJson(item)));
-}
+class Session {
+  final String classTime;
+  final String subject;
 
-String userInfoToJson(List<UserInfo> data) {
-  return json.encode(List<dynamic>.from(data.map((x) => x.toJson())));
-}
-
-class UserInfo {
-  DateTime date;
-  String subjectContent;
-  String time;
-  String duration;
-  String subject;
-
-  UserInfo({
-    required this.date,
-    required this.subjectContent,
-    required this.time,
-    required this.duration,
+  Session({
+    required this.classTime,
     required this.subject,
   });
-
-  factory UserInfo.fromJson(Map<String, dynamic> json) => UserInfo(
-        date: DateTime.parse(json["Date"]),
-        subjectContent: json["Subject_Content"],
-        time: json["Time"],
-        duration: json["Duration"],
-        subject: json["Subject"],
-      );
-
-  Map<String, dynamic> toJson() => {
-        "Date":
-            "${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}",
-        "Subject_Content": subjectContent,
-        "Time": time,
-        "Duration": duration,
-        "Subject": subject,
-      };
 }

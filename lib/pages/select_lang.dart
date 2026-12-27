@@ -9,6 +9,7 @@ class SelectLanguagePage extends StatefulWidget {
   const SelectLanguagePage({super.key, required this.onLanguageSelected});
 
   @override
+  // ignore: library_private_types_in_public_api
   _SelectLanguagePageState createState() => _SelectLanguagePageState();
 }
 
